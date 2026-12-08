@@ -1,23 +1,50 @@
-[app]
-title = Blade of Aralan
-package.name = aralan
-package.domain = org.aralan
-source.dir = .
-source.include_exts = py,png,jpg,ttf,json
-version = 2.0
+name: Build Android APK
 
-# python-bidi must be the pure-python 0.4.x (newer versions need Rust and fail on Android)
-requirements = python3,pygame,arabic-reshaper==3.0.0,python-bidi==0.4.2,six
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
 
-orientation = landscape
-fullscreen = 1
-android.api = 33
-android.build_tools_version = 33.0.0
-android.accept_sdk_license = True
-android.minapi = 21
-android.archs = arm64-v8a, armeabi-v7a
-p4a.bootstrap = sdl2
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
 
-[buildozer]
-log_level = 2
-warn_on_root = 1
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.10'
+
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v3
+
+    - name: Install Android Build Tools
+      run: |
+        sdkmanager "platform-tools" "platforms;android-33" "build-tools;33.0.0"
+
+    - name: Install System Dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev
+        sudo apt-get install -y libtinfo5 || sudo apt-get install -y libtinfo6
+
+    - name: Install Buildozer
+      run: |
+        pip install --upgrade pip
+        pip install buildozer==1.5.0 cython==0.29.36 virtualenv
+        export PATH=$PATH:~/.local/bin
+
+    - name: Build with Buildozer
+      run: |
+        export PIP_BREAK_SYSTEM_PACKAGES=1
+        buildozer android debug
+      env:
+        ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+
+    - name: Upload APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: my-game-apk
+        path: bin/*.apk
